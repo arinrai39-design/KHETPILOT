@@ -10,37 +10,41 @@ import FieldLocationPickerModal from '../../components/tracking/FieldLocationPic
 export default function FarmerFields() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language === 'hi';
-  const { user } = useAuth();
+  const { user, isSupabaseConfigured } = useAuth();
   const { data, addField, updateFieldLocation } = useData();
   const { showToast } = useToast();
 
-  const farmerId = user?.farmer_id || data.farmers[0]?.id;
-  const farmer = data.farmers.find((f) => f.id === farmerId) || data.farmers[0];
-  const village = data.villages.find((v) => v.id === farmer?.village_id) || data.villages[0];
-  const myFields = data.fields.filter((f) => f.farmer_id === farmerId);
+  const farmerId = isSupabaseConfigured ? (user?.farmer_id || null) : (user?.farmer_id || data.farmers[0]?.id);
+  const farmer = farmerId ? data.farmers.find((f) => f.id === farmerId) : null;
+  const village = data.villages.find((v) => v.id === (farmer?.village_id || user?.village_id)) || data.villages[0];
+  const myFields = farmerId ? data.fields.filter((f) => f.farmer_id === farmerId) : [];
 
   const [form, setForm] = useState({ field_name: '', reported_area: '', reported_unit: 'bigha', current_crop: 'Soybean' });
   const [adding, setAdding] = useState(false);
   const [pinTarget, setPinTarget] = useState(null);
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault();
     const area = Number(form.reported_area);
     if (!form.field_name.trim() || !area || area <= 0) {
       showToast(t('errors.invalidArea'), 'error');
       return;
     }
-    addField({
-      farmer_id: farmerId,
-      village_id: village.id,
-      field_name: form.field_name.trim(),
-      reported_area: area,
-      reported_unit: form.reported_unit,
-      current_crop: form.current_crop
-    });
-    setForm({ field_name: '', reported_area: '', reported_unit: 'bigha', current_crop: 'Soybean' });
-    setAdding(false);
-    showToast(isHi ? 'खेत जोड़ दिया गया!' : 'Field added successfully!');
+    try {
+      await addField({
+        farmer_id: farmerId,
+        village_id: village?.id,
+        field_name: form.field_name.trim(),
+        reported_area: area,
+        reported_unit: form.reported_unit,
+        current_crop: form.current_crop
+      });
+      setForm({ field_name: '', reported_area: '', reported_unit: 'bigha', current_crop: 'Soybean' });
+      setAdding(false);
+      showToast(isHi ? 'खेत जोड़ दिया गया!' : 'Field added successfully!');
+    } catch (err) {
+      showToast(err.message || t('errors.requiredField'), 'error');
+    }
   };
 
   return (

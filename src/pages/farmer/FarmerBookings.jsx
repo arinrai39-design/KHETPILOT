@@ -13,12 +13,12 @@ import { formatDate, formatINR } from '../../utils/format';
 export default function FarmerBookings() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language === 'hi';
-  const { user } = useAuth();
+  const { user, isSupabaseConfigured } = useAuth();
   const { data, queue, confirmJobByFarmer } = useData();
   const { showToast } = useToast();
 
-  const farmerId = user?.farmer_id || data.farmers[0]?.id;
-  const myBookings = data.bookings.filter((b) => b.farmer_id === farmerId);
+  const farmerId = isSupabaseConfigured ? (user?.farmer_id || null) : (user?.farmer_id || data.farmers[0]?.id);
+  const myBookings = farmerId ? data.bookings.filter((b) => b.farmer_id === farmerId) : [];
 
   return (
     <div className="space-y-4">

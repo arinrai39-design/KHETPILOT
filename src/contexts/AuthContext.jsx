@@ -91,6 +91,25 @@ export function AuthProvider({ children }) {
         } catch {}
       }
 
+      // Load linked farmer record for farmer accounts (RLS scopes to own profile_id)
+      let farmer_id = null;
+      let farmer_code = null;
+      let village_id = null;
+      if ((profile?.role || 'farmer') === 'farmer') {
+        try {
+          const { data: fRow, error: fErr } = await supabase
+            .from('farmers')
+            .select('id, farmer_code, village_id')
+            .eq('profile_id', authUser.id)
+            .maybeSingle();
+          if (!fErr && fRow) {
+            farmer_id = fRow.id;
+            farmer_code = fRow.farmer_code || null;
+            village_id = fRow.village_id || null;
+          }
+        } catch {}
+      }
+
       const resolved = {
         id: authUser.id,
         email: authUser.email,
@@ -100,6 +119,9 @@ export function AuthProvider({ children }) {
         preferred_language: profile?.preferred_language || 'hi',
         operator_id,
         operator_code,
+        farmer_id,
+        farmer_code,
+        village_id,
         operatorApplication,
         isDemo: false
       };
@@ -113,6 +135,9 @@ export function AuthProvider({ children }) {
         full_name: authUser.email?.split('@')[0] || 'User',
         operator_id: null,
         operator_code: null,
+        farmer_id: null,
+        farmer_code: null,
+        village_id: null,
         operatorApplication: null,
         isDemo: false
       };

@@ -10,10 +10,11 @@ import { formatPhoneDisplay } from '../../utils/phone';
 export default function FarmerAccount() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language === 'hi';
-  const { user } = useAuth();
+  const { user, isSupabaseConfigured } = useAuth();
   const { data } = useData();
 
-  const farmer = data.farmers.find((f) => f.id === (user?.farmer_id || data.farmers[0]?.id));
+  const farmerId = isSupabaseConfigured ? (user?.farmer_id || null) : (user?.farmer_id || data.farmers[0]?.id);
+  const farmer = farmerId ? data.farmers.find((f) => f.id === farmerId) : null;
   const village = data.villages.find((v) => v.id === farmer?.village_id);
 
   return (

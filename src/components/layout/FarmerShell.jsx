@@ -10,10 +10,10 @@ import { BRAND } from '../../lib/brand';
 export default function FarmerShell() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language === 'hi';
-  const { user } = useAuth();
+  const { user, isSupabaseConfigured } = useAuth();
   const { data, getFarmerBalance } = useData();
 
-  const farmerId = user?.farmer_id || data.farmers[0]?.id;
+  const farmerId = isSupabaseConfigured ? (user?.farmer_id || null) : (user?.farmer_id || data.farmers[0]?.id);
   const balance = farmerId ? getFarmerBalance(farmerId) : 0;
 
   const navItems = [

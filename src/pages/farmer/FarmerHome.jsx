@@ -16,16 +16,16 @@ import KpiCard from '../../components/common/KpiCard';
 export default function FarmerHome() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language === 'hi';
-  const { user } = useAuth();
+  const { user, isSupabaseConfigured } = useAuth();
   const { data, getFarmerBalance } = useData();
   const [equipQuery, setEquipQuery] = useState('');
 
-  const farmerId = user?.farmer_id || data.farmers[0]?.id;
-  const balance = getFarmerBalance(farmerId);
-  const myBookings = data.bookings.filter((b) => b.farmer_id === farmerId);
+  const farmerId = isSupabaseConfigured ? (user?.farmer_id || null) : (user?.farmer_id || data.farmers[0]?.id);
+  const balance = farmerId ? getFarmerBalance(farmerId) : 0;
+  const myBookings = farmerId ? data.bookings.filter((b) => b.farmer_id === farmerId) : [];
   const activeCount = myBookings.filter((b) => !['completed', 'cancelled'].includes(b.status)).length;
   const completedCount = myBookings.filter((b) => b.status === 'completed').length;
-  const myFieldsCount = data.fields.filter((f) => f.farmer_id === farmerId).length;
+  const myFieldsCount = farmerId ? data.fields.filter((f) => f.farmer_id === farmerId).length : 0;
 
   const filteredTypes = data.machine_types.filter((mt) => {
     const label = `${mt.name_en} ${mt.name_hi}`.toLowerCase();

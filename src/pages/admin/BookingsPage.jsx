@@ -43,21 +43,25 @@ export default function BookingsPage() {
 
   const filtered = data.bookings.filter((b) => statusFilter === 'all' || b.status === statusFilter);
 
-  const handleCreate = (e) => {
+  const handleCreate = async (e) => {
     e.preventDefault();
     if (!isValidIndianPhone(form.farmer_phone)) {
       showToast(t('errors.invalidPhone'), 'error');
       return;
     }
-    createBooking({
-      ...form,
-      farmer_phone: normalizeIndianPhone(form.farmer_phone),
-      estimated_units: Number(form.estimated_units || 1),
-      status: form.source === 'missed_call' ? 'new' : 'queued'
-    });
-    showToast(isHi ? 'बुकिंग अनुरोध दर्ज हो गया!' : 'Booking request logged into queue!');
-    setIntakeOpen(false);
-    setForm({ ...form, farmer_name: '', farmer_phone: '', voice_note_name: '', voice_note_summary: '', notes: '' });
+    try {
+      await createBooking({
+        ...form,
+        farmer_phone: normalizeIndianPhone(form.farmer_phone),
+        estimated_units: Number(form.estimated_units || 1),
+        status: form.source === 'missed_call' ? 'new' : 'queued'
+      });
+      showToast(isHi ? 'बुकिंग अनुरोध दर्ज हो गया!' : 'Booking request logged into queue!');
+      setIntakeOpen(false);
+      setForm({ ...form, farmer_name: '', farmer_phone: '', voice_note_name: '', voice_note_summary: '', notes: '' });
+    } catch (err) {
+      showToast(err.message || t('errors.requiredField'), 'error');
+    }
   };
 
   const openAssign = (booking) => {
@@ -73,9 +77,9 @@ export default function BookingsPage() {
     setAssignModal(booking);
   };
 
-  const handleAssign = (e) => {
+  const handleAssign = async (e) => {
     e.preventDefault();
-    const res = assignBooking(
+    const res = await assignBooking(
       assignModal.id,
       assignForm.machine_id,
       assignForm.operator_id,
@@ -84,7 +88,11 @@ export default function BookingsPage() {
     );
     if (!res.ok) {
       showToast(
-        res.error === 'MACHINE_UNAVAILABLE' ? t('errors.machineUnavailable') : t('errors.conflictDetected'),
+        res.error === 'MACHINE_UNAVAILABLE'
+          ? t('errors.machineUnavailable')
+          : res.error === 'CONFLICT_DETECTED'
+            ? t('errors.conflictDetected')
+            : (res.error || t('errors.conflictDetected')),
         'error'
       );
       return;

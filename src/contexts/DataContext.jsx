@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { useAuth } from './AuthContext';
 import { loadDemoState, resetDemoState, saveDemoState } from '../services/demoStore';
 import { calculateQueueRanking } from '../services/queueEngine';
 import { calculateJobBilling, calculateToolSettlement, computeFarmerBalance } from '../services/billingEngine';
@@ -9,51 +10,204 @@ import { toCanonicalAcres } from '../utils/units';
 
 const DataContext = createContext(null);
 
+const EMPTY_LIVE_STATE = {
+  villages: [],
+  machine_types: [],
+  machines: [],
+  operators: [],
+  farmers: [],
+  farmer_groups: [],
+  fields: [],
+  bookings: [],
+  jobs: [],
+  fuel_logs: [],
+  tools: [],
+  tool_checkouts: [],
+  maintenance_records: [],
+  breakdown_reports: [],
+  spare_parts: [],
+  farmer_ledger: [],
+  payments: [],
+  loans: [],
+  emi_payments: [],
+  subsidy_claims: [],
+  notifications: [],
+  audit_logs: [],
+  gps_tracking_points: [],
+  job_timeline_events: []
+};
+
 export function DataProvider({ children }) {
-  const [state, setState] = useState(() => loadDemoState());
+  const { user, refreshProfile } = useAuth();
+  const [state, setState] = useState(() => (isSupabaseConfigured ? EMPTY_LIVE_STATE : loadDemoState()));
   const [syncStatus, setSyncStatus] = useState(isSupabaseConfigured ? 'live' : 'demo');
 
-  // Persist demo state changes locally
+  // Persist demo state changes locally (NEVER in live Supabase mode)
   useEffect(() => {
     if (!isSupabaseConfigured) {
       saveDemoState(state);
     }
   }, [state]);
 
-  // Hydrate core catalog & operational records when Supabase is configured
+  const refreshLiveData = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) return;
+    try {
+      const baseQueries = [
+        supabase.from('villages').select('*').order('name'),
+        supabase.from('machine_types').select('*, machine_rates(*)'),
+        supabase.from('machines').select('*').order('asset_code')
+      ];
+
+      if (!user?.id) {
+        const [vRes, mtRes, mRes] = await Promise.all(baseQueries);
+        setState({
+          ...EMPTY_LIVE_STATE,
+          villages: vRes.data || [],
+          machine_types: (mtRes.data || []).map((mt) => {
+            const curRate = (mt.machine_rates || []).find((r) => r.is_current);
+            return { ...mt, rate_amount: curRate?.rate_amount ?? 0, deposit_amount: curRate?.deposit_amount ?? 0 };
+          }),
+          machines: mRes.data || []
+        });
+        setSyncStatus('live');
+        return;
+      }
+
+      const [
+        vRes, mtRes, mRes, opRes, fRes, fldRes, bkRes, baRes, jobRes, tlRes,
+        payRes, legRes, fuelRes, brkRes, notifRes
+      ] = await Promise.all([
+        ...baseQueries,
+        supabase.from('operators').select('*').order('operator_code'),
+        supabase.from('farmers').select('*').order('full_name'),
+        supabase.from('fields').select('*').order('created_at', { ascending: false }),
+        supabase.from('bookings').select('*').order('created_at', { ascending: false }),
+        supabase.from('booking_assignments').select('*').order('created_at', { ascending: false }),
+        supabase.from('jobs').select('*').order('created_at', { ascending: false }),
+        supabase.from('job_timeline_events').select('*').order('event_time', { ascending: true }),
+        supabase.from('payments').select('*').order('created_at', { ascending: false }),
+        supabase.from('farmer_ledger').select('*').order('created_at', { ascending: false }),
+        supabase.from('fuel_logs').select('*').order('created_at', { ascending: false }),
+        supabase.from('breakdown_reports').select('*').order('created_at', { ascending: false }),
+        supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(50)
+      ]);
+
+      const farmers = fRes.data || [];
+      const farmersById = new Map(farmers.map((f) => [f.id, f]));
+      const activeAssignments = new Map();
+      (baRes.data || []).forEach((ba) => {
+        if (ba.status === 'active' && !activeAssignments.has(ba.booking_id)) {
+          activeAssignments.set(ba.booking_id, ba);
+        }
+      });
+
+      const enrichedBookings = (bkRes.data || []).map((b) => {
+        const farmer = farmersById.get(b.farmer_id);
+        const assign = activeAssignments.get(b.id);
+        return {
+          ...b,
+          farmer_name: farmer?.full_name || b.farmer_name || 'Farmer',
+          farmer_phone: farmer?.phone || b.farmer_phone || '',
+          assigned_machine_id: assign?.machine_id || b.assigned_machine_id || null,
+          assigned_operator_id: assign?.operator_id || b.assigned_operator_id || null,
+          scheduled_start: assign?.scheduled_start || b.scheduled_start || null,
+          scheduled_end: assign?.scheduled_end || b.scheduled_end || null
+        };
+      });
+
+      setState({
+        ...EMPTY_LIVE_STATE,
+        villages: vRes.data || [],
+        machine_types: (mtRes.data || []).map((mt) => {
+          const curRate = (mt.machine_rates || []).find((r) => r.is_current);
+          return { ...mt, rate_amount: curRate?.rate_amount ?? 0, deposit_amount: curRate?.deposit_amount ?? 0 };
+        }),
+        machines: mRes.data || [],
+        operators: opRes.data || [],
+        farmers,
+        fields: fldRes.data || [],
+        bookings: enrichedBookings,
+        jobs: jobRes.data || [],
+        job_timeline_events: tlRes.data || [],
+        payments: payRes.data || [],
+        farmer_ledger: legRes.data || [],
+        fuel_logs: fuelRes.data || [],
+        breakdown_reports: brkRes.data || [],
+        notifications: notifRes.data || []
+      });
+      setSyncStatus('live');
+    } catch {
+      setSyncStatus('live_fallback');
+    }
+  }, [user?.id]);
+
+  // Hydrate & keep live Supabase data synced when auth user changes + Realtime
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const [vRes, mtRes, mRes, fRes, opRes] = await Promise.all([
-          supabase.from('villages').select('*').order('name'),
-          supabase.from('machine_types').select('*, machine_rates(*)'),
-          supabase.from('machines').select('*').order('asset_code'),
-          supabase.from('farmers').select('*').order('full_name'),
-          supabase.from('operators').select('*').order('operator_code')
-        ]);
-        if (cancelled) return;
-        setState((prev) => ({
-          ...prev,
-          villages: vRes.data?.length ? vRes.data : prev.villages,
-          machine_types: mtRes.data?.length
-            ? mtRes.data.map((mt) => {
-                const curRate = (mt.machine_rates || []).find((r) => r.is_current);
-                return { ...mt, rate_amount: curRate?.rate_amount ?? 0, deposit_amount: curRate?.deposit_amount ?? 0 };
-              })
-            : prev.machine_types,
-          machines: mRes.data?.length ? mRes.data : prev.machines,
-          farmers: fRes.data?.length ? fRes.data : prev.farmers,
-          operators: opRes.data?.length ? opRes.data : prev.operators
-        }));
-        setSyncStatus('live');
-      } catch {
-        setSyncStatus('live_fallback');
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+    refreshLiveData();
+
+    if (!user?.id) return undefined;
+    let timer = null;
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { refreshLiveData(); }, 350);
+    };
+
+    const channel = supabase
+      .channel(`kp-live-sync-${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_assignments' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'jobs' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'job_timeline_events' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'fields' }, scheduleRefresh)
+      .subscribe();
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, user?.role, refreshLiveData]);
+
+  // Ensure signed-in Farmer has a linked row in public.farmers before inserting fields/bookings
+  const ensureLiveFarmerRecord = useCallback(async (preferredVillageId = null) => {
+    if (!isSupabaseConfigured || !supabase || !user?.id) return user?.farmer_id || null;
+    if (user.farmer_id) return user.farmer_id;
+
+    const { data: existing } = await supabase
+      .from('farmers')
+      .select('id')
+      .eq('profile_id', user.id)
+      .maybeSingle();
+    if (existing?.id) {
+      await refreshProfile();
+      return existing.id;
+    }
+
+    const villageId = preferredVillageId || user.village_id || state.villages[0]?.id;
+    if (!villageId) {
+      throw new Error('No villages configured in database yet. Please ask Admin to add villages first.');
+    }
+
+    const { data: created, error } = await supabase
+      .from('farmers')
+      .insert({
+        profile_id: user.id,
+        farmer_code: `KM-${Math.floor(1100 + Math.random() * 8800)}`,
+        full_name: user.full_name || 'Farmer',
+        phone: user.phone || '+910000000000',
+        village_id: villageId,
+        preferred_language: user.preferred_language || 'hi',
+        status: 'active'
+      })
+      .select('*')
+      .single();
+
+    if (error) throw error;
+    await refreshProfile();
+    await refreshLiveData();
+    return created.id;
+  }, [user, state.villages, refreshProfile, refreshLiveData]);
 
   const queue = useMemo(
     () => calculateQueueRanking(state.bookings, state.villages, state.machine_types),
@@ -113,12 +267,34 @@ export function DataProvider({ children }) {
     return newFarmer;
   }, []);
 
-  const addField = useCallback((payload) => {
+  const addField = useCallback(async (payload) => {
+    const village = state.villages.find((v) => v.id === payload.village_id) || state.villages[0];
+    const factor = village?.bigha_to_acre_factor || 0.625;
+    const areaAcres = toCanonicalAcres(payload.reported_area, payload.reported_unit, factor);
+
+    if (isSupabaseConfigured && supabase) {
+      const farmerId = payload.farmer_id || (await ensureLiveFarmerRecord(village?.id));
+      const { data: inserted, error } = await supabase
+        .from('fields')
+        .insert({
+          farmer_id: farmerId,
+          village_id: village?.id || payload.village_id,
+          field_name: payload.field_name,
+          reported_area: Number(payload.reported_area),
+          reported_unit: payload.reported_unit || 'bigha',
+          bigha_factor_used: payload.reported_unit === 'bigha' ? factor : null,
+          area_acres: areaAcres,
+          current_crop: payload.current_crop || 'Soybean'
+        })
+        .select('*')
+        .single();
+      if (error) throw error;
+      await refreshLiveData();
+      return inserted;
+    }
+
     let created = null;
     setState((prev) => {
-      const village = prev.villages.find((v) => v.id === payload.village_id);
-      const factor = village?.bigha_to_acre_factor || 0.625;
-      const areaAcres = toCanonicalAcres(payload.reported_area, payload.reported_unit, factor);
       created = {
         id: uid('fld'),
         ...payload,
@@ -131,7 +307,7 @@ export function DataProvider({ children }) {
       };
     });
     return created;
-  }, []);
+  }, [state.villages, ensureLiveFarmerRecord, refreshLiveData]);
 
   const updateVillage = useCallback((villageId, updates) => {
     setState((prev) => ({
@@ -153,23 +329,82 @@ export function DataProvider({ children }) {
   }, []);
 
   // --- Bookings & Missed Calls / Voice Notes ---
-  const createBooking = useCallback((payload) => {
+  const createBooking = useCallback(async (payload) => {
+    const mType = state.machine_types.find((t) => t.id === payload.machine_type_id);
+    const rate = Number(payload.agreed_rate ?? mType?.rate_amount ?? 0);
+    const units = Number(payload.estimated_units || 1);
+    const bookingCode = `BK-${Math.floor(2700 + Math.random() * 7000)}`;
+
+    if (isSupabaseConfigured && supabase) {
+      const farmerId = payload.farmer_id || (await ensureLiveFarmerRecord(payload.village_id));
+      const villageId = payload.village_id || state.villages[0]?.id;
+      if (!farmerId || !villageId) {
+        throw new Error('Farmer profile or village is missing.');
+      }
+      const { data: inserted, error } = await supabase
+        .from('bookings')
+        .insert({
+          booking_code: bookingCode,
+          farmer_id: farmerId,
+          village_id: villageId,
+          field_id: payload.field_id || null,
+          machine_type_id: payload.machine_type_id,
+          crop: payload.crop || 'Soybean',
+          preferred_date: payload.preferred_date || todayISO(),
+          status: payload.status || 'new',
+          billing_unit: mType?.billing_unit || 'hour',
+          agreed_rate: rate,
+          estimated_units: units,
+          estimated_amount: Math.round(rate * units),
+          notes: payload.notes || null
+        })
+        .select('*')
+        .single();
+      if (error) throw error;
+
+      // Best-effort timeline event & staff notification
+      await supabase.from('job_timeline_events').insert({
+        booking_id: inserted.id,
+        event_type: 'request_received',
+        title_en: STAGE_LABEL_MAP.request_received.en,
+        title_hi: STAGE_LABEL_MAP.request_received.hi,
+        notes: `Source: ${payload.source || 'website'}`,
+        actor_id: user?.id || null
+      });
+      await supabase.from('notifications').insert({
+        target_role: 'staff',
+        category: 'booking',
+        title_en: `New booking: ${inserted.booking_code}`,
+        title_hi: `नई बुकिंग: ${inserted.booking_code}`,
+        body_en: `${mType?.name_en || 'Machine'} for ${inserted.preferred_date}`,
+        body_hi: `${mType?.name_hi || 'मशीन'} — तारीख ${inserted.preferred_date}`,
+        entity_type: 'bookings',
+        entity_id: inserted.id
+      });
+
+      await refreshLiveData();
+      return {
+        ...inserted,
+        farmer_name: payload.farmer_name || user?.full_name || 'Farmer',
+        farmer_phone: payload.farmer_phone || user?.phone || ''
+      };
+    }
+
     let created = null;
     setState((prev) => {
-      const mType = prev.machine_types.find((t) => t.id === payload.machine_type_id);
+      const demoMType = prev.machine_types.find((t) => t.id === payload.machine_type_id);
       const farmer = prev.farmers.find((f) => f.id === payload.farmer_id);
-      const rate = Number(payload.agreed_rate ?? mType?.rate_amount ?? 0);
-      const units = Number(payload.estimated_units || 1);
+      const demoRate = Number(payload.agreed_rate ?? demoMType?.rate_amount ?? 0);
       created = {
         id: uid('bk'),
-        booking_code: `BK-${Math.floor(2700 + Math.random() * 7000)}`,
+        booking_code: bookingCode,
         farmer_name: payload.farmer_name || farmer?.full_name || 'Farmer',
         farmer_phone: payload.farmer_phone || farmer?.phone || '',
         village_id: payload.village_id || farmer?.village_id || prev.villages[0]?.id,
-        billing_unit: mType?.billing_unit || 'hour',
-        agreed_rate: rate, // Snapshot rate!
+        billing_unit: demoMType?.billing_unit || 'hour',
+        agreed_rate: demoRate, // Snapshot rate!
         estimated_units: units,
-        estimated_amount: Math.round(rate * units),
+        estimated_amount: Math.round(demoRate * units),
         status: payload.status || 'queued',
         source: payload.source || 'website',
         created_at: new Date().toISOString(),
@@ -188,15 +423,32 @@ export function DataProvider({ children }) {
           'booking',
           `New booking: ${created.booking_code} (${created.farmer_name})`,
           `नई बुकिंग: ${created.booking_code} (${created.farmer_name})`,
-          `${mType?.name_en || 'Machine'} for ${created.preferred_date}`,
-          `${mType?.name_hi || 'मशीन'} — तारीख ${created.preferred_date}`
+          `${demoMType?.name_en || 'Machine'} for ${created.preferred_date}`,
+          `${demoMType?.name_hi || 'मशीन'} — तारीख ${created.preferred_date}`
         )
       };
     });
     return created;
-  }, []);
+  }, [state.machine_types, state.villages, user, ensureLiveFarmerRecord, refreshLiveData]);
 
-  const updateBookingStatus = useCallback((bookingId, status) => {
+  const updateBookingStatus = useCallback(async (bookingId, status) => {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('bookings').update({ status }).eq('id', bookingId);
+      if (error) return;
+      if (status === 'under_review' || status === 'confirmed') {
+        const evt = status === 'under_review' ? 'under_review' : 'booking_confirmed';
+        await supabase.from('job_timeline_events').insert({
+          booking_id: bookingId,
+          event_type: evt,
+          title_en: STAGE_LABEL_MAP[evt].en,
+          title_hi: STAGE_LABEL_MAP[evt].hi,
+          actor_id: user?.id || null
+        });
+      }
+      await refreshLiveData();
+      return;
+    }
+
     setState((prev) => {
       let timeline = prev.job_timeline_events;
       if (status === 'under_review') {
@@ -211,9 +463,113 @@ export function DataProvider({ children }) {
         job_timeline_events: timeline
       };
     });
-  }, []);
+  }, [user?.id, refreshLiveData]);
 
-  const assignBooking = useCallback((bookingId, machineId, operatorId, scheduledStart, scheduledEnd) => {
+  const assignBooking = useCallback(async (bookingId, machineId, operatorId, scheduledStart, scheduledEnd) => {
+    if (isSupabaseConfigured && supabase) {
+      const machine = state.machines.find((m) => m.id === machineId);
+      if (!machine || ['maintenance', 'breakdown', 'retired'].includes(machine.status)) {
+        return { ok: false, error: 'MACHINE_UNAVAILABLE' };
+      }
+      const start = new Date(scheduledStart).getTime();
+      const end = new Date(scheduledEnd).getTime();
+      const conflict = state.bookings.some((b) => {
+        if (b.id === bookingId || !['assigned', 'in_progress', 'confirmed'].includes(b.status)) return false;
+        if (b.assigned_machine_id !== machineId && b.assigned_operator_id !== operatorId) return false;
+        if (!b.scheduled_start || !b.scheduled_end) return false;
+        return start < new Date(b.scheduled_end).getTime() && end > new Date(b.scheduled_start).getTime();
+      });
+      if (conflict) return { ok: false, error: 'CONFLICT_DETECTED' };
+
+      const { data: assignRow, error: aErr } = await supabase
+        .from('booking_assignments')
+        .insert({
+          booking_id: bookingId,
+          machine_id: machineId,
+          operator_id: operatorId,
+          scheduled_start: new Date(scheduledStart).toISOString(),
+          scheduled_end: new Date(scheduledEnd).toISOString(),
+          status: 'active',
+          assigned_by: user?.id || null
+        })
+        .select('*')
+        .single();
+      if (aErr) return { ok: false, error: aErr.message };
+
+      await supabase
+        .from('bookings')
+        .update({
+          status: 'assigned',
+          scheduled_start: new Date(scheduledStart).toISOString(),
+          scheduled_end: new Date(scheduledEnd).toISOString()
+        })
+        .eq('id', bookingId);
+
+      await supabase.from('machines').update({ status: 'assigned' }).eq('id', machineId);
+
+      const { data: existingJob } = await supabase
+        .from('jobs')
+        .select('id')
+        .eq('booking_id', bookingId)
+        .maybeSingle();
+
+      let jobId = existingJob?.id || null;
+      if (!jobId) {
+        const { data: newJob, error: jErr } = await supabase
+          .from('jobs')
+          .insert({
+            booking_id: bookingId,
+            assignment_id: assignRow.id,
+            machine_id: machineId,
+            operator_id: operatorId,
+            job_date: scheduledStart.slice(0, 10),
+            start_hour_meter: machine.current_hour_meter || 0,
+            status: 'pending',
+            tracking_status: 'not_started'
+          })
+          .select('id')
+          .single();
+        if (jErr) return { ok: false, error: jErr.message };
+        jobId = newJob.id;
+      }
+
+      const operator = state.operators.find((o) => o.id === operatorId);
+      const timelineBatch = [
+        { event_type: 'booking_confirmed' },
+        { event_type: 'operator_assigned', notes: operator ? `${operator.full_name} (${operator.operator_code || ''})` : null },
+        { event_type: 'machine_assigned', notes: `${machine.name} (${machine.asset_code})` },
+        { event_type: 'job_scheduled', notes: scheduledStart.replace('T', ' ') }
+      ];
+      for (const evt of timelineBatch) {
+        await supabase.from('job_timeline_events').insert({
+          booking_id: bookingId,
+          job_id: jobId,
+          event_type: evt.event_type,
+          title_en: STAGE_LABEL_MAP[evt.event_type]?.en || evt.event_type,
+          title_hi: STAGE_LABEL_MAP[evt.event_type]?.hi || evt.event_type,
+          notes: evt.notes || null,
+          actor_id: user?.id || null
+        });
+      }
+
+      if (operator?.profile_id) {
+        const booking = state.bookings.find((b) => b.id === bookingId);
+        await supabase.from('notifications').insert({
+          user_id: operator.profile_id,
+          category: 'assignment',
+          title_en: `New job assigned: ${booking?.booking_code || ''}`,
+          title_hi: `नया काम असाइन हुआ: ${booking?.booking_code || ''}`,
+          body_en: `${machine.asset_code} • ${booking?.farmer_name || 'Farmer'} (${scheduledStart.slice(0, 10)})`,
+          body_hi: `${machine.asset_code} • ${booking?.farmer_name || 'किसान'} (${scheduledStart.slice(0, 10)})`,
+          entity_type: 'jobs',
+          entity_id: jobId
+        });
+      }
+
+      await refreshLiveData();
+      return { ok: true, error: null };
+    }
+
     let error = null;
     setState((prev) => {
       const machine = prev.machines.find((m) => m.id === machineId);
@@ -294,7 +650,7 @@ export function DataProvider({ children }) {
       };
     });
     return { ok: !error, error };
-  }, []);
+  }, [state.machines, state.bookings, state.operators, user?.id, refreshLiveData]);
 
   // --- Fair Queue Override & 100mm Rainfall Simulation ---
   const overrideQueuePosition = useCallback((bookingId, reason) => {
@@ -351,7 +707,73 @@ export function DataProvider({ children }) {
   }, []);
 
   // --- Operator Job Execution & Straw Reaper Follow-up ---
-  const completeJob = useCallback((jobId, payload) => {
+  const completeJob = useCallback(async (jobId, payload) => {
+    if (isSupabaseConfigured && supabase) {
+      const job = state.jobs.find((j) => j.id === jobId);
+      const booking = job ? state.bookings.find((b) => b.id === job.booking_id) : null;
+      if (!job || !booking) return;
+
+      const billing = calculateJobBilling({
+        billingUnit: booking.billing_unit,
+        agreedRate: booking.agreed_rate,
+        startHourMeter: payload.start_hour_meter,
+        endHourMeter: payload.end_hour_meter,
+        idleHours: payload.idle_hours,
+        chargeIdleApproved: payload.charge_idle_approved,
+        areaCompletedAcres: payload.area_completed_acres
+      });
+
+      await supabase
+        .from('jobs')
+        .update({
+          start_hour_meter: Number(payload.start_hour_meter),
+          end_hour_meter: Number(payload.end_hour_meter),
+          idle_hours: Number(payload.idle_hours || 0),
+          billable_hours: billing.billableHours,
+          area_completed_acres: Number(payload.area_completed_acres || 0),
+          diesel_liters: Number(payload.diesel_liters || 0),
+          operator_notes: payload.operator_notes || null,
+          status: 'completed',
+          tracking_status: 'completed',
+          gps_sharing_active: false,
+          ended_at: new Date().toISOString()
+        })
+        .eq('id', jobId);
+
+      await supabase.from('bookings').update({ status: 'completed' }).eq('id', booking.id);
+      await supabase
+        .from('machines')
+        .update({
+          status: 'available',
+          current_hour_meter: Number(payload.end_hour_meter || 0)
+        })
+        .eq('id', job.machine_id);
+
+      await supabase.from('job_timeline_events').insert({
+        booking_id: booking.id,
+        job_id: job.id,
+        event_type: 'work_completed',
+        title_en: STAGE_LABEL_MAP.work_completed.en,
+        title_hi: STAGE_LABEL_MAP.work_completed.hi,
+        notes: payload.operator_notes || null,
+        actor_id: user?.id || null
+      });
+
+      if (payload.farmer_confirmed) {
+        await supabase.from('job_timeline_events').insert({
+          booking_id: booking.id,
+          job_id: job.id,
+          event_type: 'farmer_confirmed',
+          title_en: STAGE_LABEL_MAP.farmer_confirmed.en,
+          title_hi: STAGE_LABEL_MAP.farmer_confirmed.hi,
+          actor_id: user?.id || null
+        });
+      }
+
+      await refreshLiveData();
+      return;
+    }
+
     setState((prev) => {
       const job = prev.jobs.find((j) => j.id === jobId);
       if (!job) return prev;
@@ -472,7 +894,7 @@ export function DataProvider({ children }) {
         notifications: nextNotifs
       };
     });
-  }, []);
+  }, [state.jobs, state.bookings, user?.id, refreshLiveData]);
 
   const confirmJobByFarmer = useCallback((jobId) => {
     setState((prev) => {
@@ -769,7 +1191,40 @@ export function DataProvider({ children }) {
     return pt;
   }, []);
 
-  const updateJobJourney = useCallback((jobId, { tracking_status, event_type, gps_sharing_active, notes = null, photo_path = null }) => {
+  const updateJobJourney = useCallback(async (jobId, { tracking_status, event_type, gps_sharing_active, notes = null, photo_path = null }) => {
+    if (isSupabaseConfigured && supabase) {
+      const job = state.jobs.find((j) => j.id === jobId);
+      if (!job) return;
+      const patch = {};
+      if (tracking_status) patch.tracking_status = tracking_status;
+      if (typeof gps_sharing_active === 'boolean') patch.gps_sharing_active = gps_sharing_active;
+      if (tracking_status === 'working') patch.status = 'in_progress';
+      if (tracking_status === 'completed') {
+        patch.status = 'completed';
+        patch.gps_sharing_active = false;
+      }
+      if (Object.keys(patch).length > 0) {
+        await supabase.from('jobs').update(patch).eq('id', jobId);
+      }
+      if (tracking_status === 'working') {
+        await supabase.from('bookings').update({ status: 'in_progress' }).eq('id', job.booking_id);
+      }
+      if (event_type) {
+        await supabase.from('job_timeline_events').insert({
+          booking_id: job.booking_id,
+          job_id: job.id,
+          event_type,
+          title_en: STAGE_LABEL_MAP[event_type]?.en || event_type,
+          title_hi: STAGE_LABEL_MAP[event_type]?.hi || event_type,
+          notes,
+          photo_path,
+          actor_id: user?.id || null
+        });
+      }
+      await refreshLiveData();
+      return;
+    }
+
     setState((prev) => {
       const job = prev.jobs.find((j) => j.id === jobId);
       if (!job) return prev;
@@ -812,7 +1267,7 @@ export function DataProvider({ children }) {
         notifications: nextNotifs
       };
     });
-  }, []);
+  }, [state.jobs, user?.id, refreshLiveData]);
 
   const assignReplacementMachine = useCallback((jobId, newMachineId, reason = '') => {
     setState((prev) => {

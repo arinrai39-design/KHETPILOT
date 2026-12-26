@@ -11,14 +11,14 @@ import { buildPaymentReminderMessage } from '../../utils/phone';
 export default function FarmerPayments() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language === 'hi';
-  const { user } = useAuth();
+  const { user, isSupabaseConfigured } = useAuth();
   const { data, getFarmerBalance } = useData();
 
-  const farmerId = user?.farmer_id || data.farmers[0]?.id;
-  const farmer = data.farmers.find((f) => f.id === farmerId);
+  const farmerId = isSupabaseConfigured ? (user?.farmer_id || null) : (user?.farmer_id || data.farmers[0]?.id);
+  const farmer = farmerId ? data.farmers.find((f) => f.id === farmerId) : null;
   const village = data.villages.find((v) => v.id === farmer?.village_id);
-  const entries = data.farmer_ledger.filter((l) => l.farmer_id === farmerId);
-  const balance = getFarmerBalance(farmerId);
+  const entries = farmerId ? data.farmer_ledger.filter((l) => l.farmer_id === farmerId) : [];
+  const balance = farmerId ? getFarmerBalance(farmerId) : 0;
   const totalPaid = entries.reduce((sum, e) => sum + Number(e.credit || 0), 0);
 
   return (

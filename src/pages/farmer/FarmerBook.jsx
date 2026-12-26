@@ -13,15 +13,15 @@ import CallButton from '../../components/common/CallButton';
 export default function FarmerBook() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language === 'hi';
-  const { user } = useAuth();
+  const { user, isSupabaseConfigured } = useAuth();
   const { data, createBooking, addField } = useData();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const farmerId = user?.farmer_id || data.farmers[0]?.id;
-  const farmer = data.farmers.find((f) => f.id === farmerId) || data.farmers[0];
-  const myFields = data.fields.filter((fld) => fld.farmer_id === farmerId);
-  const village = data.villages.find((v) => v.id === farmer?.village_id) || data.villages[0];
+  const farmerId = isSupabaseConfigured ? (user?.farmer_id || null) : (user?.farmer_id || data.farmers[0]?.id);
+  const farmer = farmerId ? data.farmers.find((f) => f.id === farmerId) : null;
+  const myFields = farmerId ? data.fields.filter((fld) => fld.farmer_id === farmerId) : [];
+  const village = data.villages.find((v) => v.id === (farmer?.village_id || user?.village_id)) || data.villages[0];
 
   const [step, setStep] = useState(1);
   const [machineTypeId, setMachineTypeId] = useState('');
@@ -36,45 +36,53 @@ export default function FarmerBook() {
   const selectedMachine = data.machine_types.find((m) => m.id === machineTypeId);
   const selectedField = data.fields.find((f) => f.id === fieldId);
 
-  const handleSaveNewField = () => {
+  const handleSaveNewField = async () => {
     const area = Number(newField.reported_area);
     if (!newField.field_name.trim() || !area || area <= 0) {
       showToast(t('errors.invalidArea'), 'error');
       return;
     }
-    const created = addField({
-      farmer_id: farmerId,
-      village_id: village.id,
-      field_name: newField.field_name.trim(),
-      reported_area: area,
-      reported_unit: newField.reported_unit,
-      current_crop: crop
-    });
-    if (created) {
-      setFieldId(created.id);
-      setShowNewField(false);
-      showToast(isHi ? 'नया खेत सहेजा गया!' : 'New field saved!');
+    try {
+      const created = await addField({
+        farmer_id: farmerId,
+        village_id: village?.id,
+        field_name: newField.field_name.trim(),
+        reported_area: area,
+        reported_unit: newField.reported_unit,
+        current_crop: crop
+      });
+      if (created) {
+        setFieldId(created.id);
+        setShowNewField(false);
+        showToast(isHi ? 'नया खेत सहेजा गया!' : 'New field saved!');
+      }
+    } catch (err) {
+      showToast(err.message || t('errors.requiredField'), 'error');
     }
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     const units = selectedMachine?.billing_unit === 'hour'
       ? Number(estimatedHours || 2)
       : Number(selectedField?.area_acres || 2);
-    const created = createBooking({
-      farmer_id: farmerId,
-      farmer_name: farmer?.full_name || user?.full_name,
-      farmer_phone: farmer?.phone || user?.phone,
-      village_id: selectedField?.village_id || village?.id,
-      field_id: selectedField?.id || null,
-      machine_type_id: machineTypeId,
-      crop,
-      preferred_date: preferredDate,
-      estimated_units: units,
-      source: 'website',
-      status: 'new'
-    });
-    setSubmittedBooking(created);
+    try {
+      const created = await createBooking({
+        farmer_id: farmerId,
+        farmer_name: farmer?.full_name || user?.full_name,
+        farmer_phone: farmer?.phone || user?.phone,
+        village_id: selectedField?.village_id || village?.id,
+        field_id: selectedField?.id || null,
+        machine_type_id: machineTypeId,
+        crop,
+        preferred_date: preferredDate,
+        estimated_units: units,
+        source: 'website',
+        status: 'new'
+      });
+      setSubmittedBooking(created);
+    } catch (err) {
+      showToast(err.message || t('errors.requiredField'), 'error');
+    }
   };
 
   if (submittedBooking) {
