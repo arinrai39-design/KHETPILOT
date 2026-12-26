@@ -20,6 +20,7 @@ export default function ProtectedRoute({ allowedRoles }) {
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     if (user.role === 'farmer') return <Navigate to="/farmer" replace />;
     if (user.role === 'operator') return <Navigate to="/operator" replace />;
+    if (user.role === 'staff') return <Navigate to="/staff" replace />;
     return <Navigate to="/admin" replace />;
   }
 

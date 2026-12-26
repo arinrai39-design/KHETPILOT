@@ -2,13 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2, Camera, Tractor, Fuel, Radio, Square, Navigation,
-  MapPin, Play, ShieldAlert, FlaskConical
+  MapPin, Play, ShieldAlert, FlaskConical, Wallet, ExternalLink, Clock
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useData } from '../../contexts/DataContext';
 import { useToast } from '../../contexts/ToastContext';
 import CallButton from '../../components/common/CallButton';
 import StatusBadge from '../../components/common/StatusBadge';
+import KpiCard from '../../components/common/KpiCard';
 import Modal from '../../components/common/Modal';
 import { calculateJobBilling } from '../../services/billingEngine';
 import {
@@ -25,8 +26,17 @@ export default function OperatorJobs() {
   const { data, completeJob, updateJobJourney, recordGpsPoint } = useData();
   const { showToast } = useToast();
 
-  const opId = user?.operator_id || data.operators[0]?.id;
-  const jobs = data.jobs;
+  const opId = user?.operator_id || null;
+  const opCode = user?.operator_code || null;
+  const currentOp = opId ? data.operators.find((o) => o.id === opId) || null : null;
+  const [jobTab, setJobTab] = useState('active'); // active | upcoming | completed | earnings
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const scopedJobs = opId ? data.jobs.filter((j) => j.operator_id === opId) : [];
+  const jobs = scopedJobs.filter((j) => {
+    if (jobTab === 'completed') return j.status === 'completed';
+    if (jobTab === 'upcoming') return j.status !== 'completed' && j.job_date > todayStr;
+    return j.status !== 'completed';
+  });
 
   // Live GPS watch state
   const [sharingJobId, setSharingJobId] = useState(null);
@@ -228,15 +238,46 @@ export default function OperatorJobs() {
     setActiveJob(null);
   };
 
+  const activeJobsCount = scopedJobs.filter((j) => j.status !== 'completed' && j.job_date <= todayStr).length;
+  const upcomingJobsCount = scopedJobs.filter((j) => j.status !== 'completed' && j.job_date > todayStr).length;
+  const completedJobsCount = scopedJobs.filter((j) => j.status === 'completed').length;
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-xl font-extrabold text-kp-text">{t('operator.todayJobs')}</h1>
-        <span className="text-xs font-semibold text-kp-muted">#{opId}</span>
+    <div className="space-y-6">
+      {/* Clean EcoTrack-style Operator Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-kp-text">
+            {t('operator.todayJobs')}
+          </h1>
+          <p className="text-sm text-kp-muted mt-1">{t('operator.title')}</p>
+        </div>
+        <span className="inline-flex items-center self-start sm:self-center px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-700/40 text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+          {opCode ? `#${opCode}` : (opId ? `#${opId.slice(0, 8)}` : (isHi ? 'लिंक लंबित' : 'Not linked'))}
+        </span>
       </div>
 
+      {/* 4 Crisp Operator KPI Cards */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard title={isHi ? 'आज के काम' : 'Active Jobs'} value={activeJobsCount} icon={Tractor} accent="sky" onClick={() => setJobTab('active')} />
+        <KpiCard title={isHi ? 'आगामी' : 'Upcoming'} value={upcomingJobsCount} icon={Clock} accent="warn" onClick={() => setJobTab('upcoming')} />
+        <KpiCard title={isHi ? 'पूर्ण कार्य' : 'Completed'} value={completedJobsCount} icon={CheckCircle2} accent="brand" onClick={() => setJobTab('completed')} />
+        <KpiCard title={isHi ? 'इस माह घंटे' : 'Hours'} value={currentOp?.hours_this_month || 0} subtitle={`${formatINR(currentOp?.daily_wage || 0)}/day`} icon={Wallet} accent="brand" onClick={() => setJobTab('earnings')} />
+      </section>
+
+      {!opId && (
+        <div className="rounded-xl bg-amber-500/12 border border-amber-500/35 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
+          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            {isHi
+              ? 'आपका खाता अभी किसी ऑपरेटर रिकॉर्ड से लिंक नहीं है। कृपया एडमिन/ऑफिस से संपर्क करें।'
+              : 'Your account is not linked to an operator record yet. Please contact the Admin/office.'}
+          </span>
+        </div>
+      )}
+
       {/* Operator Privacy & Browser Notice */}
-      <div className="rounded-xl bg-kp-soft/70 border border-kp-brand/25 px-3.5 py-2.5 text-[11px] text-kp-primary dark:text-kp-text flex items-start gap-2">
+      <div className="rounded-xl bg-kp-soft/70 border border-emerald-200/80 dark:border-emerald-700/40 px-3.5 py-2.5 text-[11px] text-emerald-900 dark:text-emerald-100 flex items-start gap-2">
         <ShieldAlert className="w-4 h-4 text-kp-brand shrink-0 mt-0.5" />
         <span>{t('khettrack.privacyNote')}</span>
       </div>
@@ -256,7 +297,50 @@ export default function OperatorJobs() {
         </div>
       )}
 
-      {jobs.length === 0 ? (
+      {/* Segmented Pill Tabs (EcoTrack Style) */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { id: 'active', label: `${isHi ? 'आज के' : 'Active'} (${activeJobsCount})` },
+          { id: 'upcoming', label: `${isHi ? 'आगामी' : 'Upcoming'} (${upcomingJobsCount})` },
+          { id: 'completed', label: `${isHi ? 'पूरे' : 'Done'} (${completedJobsCount})` },
+          { id: 'earnings', label: isHi ? 'कमाई' : 'Wages' }
+        ].map((tb) => (
+          <button
+            key={tb.id}
+            type="button"
+            onClick={() => setJobTab(tb.id)}
+            className={`kp-pill-tab ${jobTab === tb.id ? 'kp-pill-tab-active' : 'kp-pill-tab-inactive'}`}
+          >
+            {tb.label}
+          </button>
+        ))}
+      </div>
+
+      {jobTab === 'earnings' ? (
+        <div className="kp-card p-5 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-kp-soft text-kp-brand flex items-center justify-center">
+              <Wallet className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs text-kp-muted">{isHi ? 'दैनिक मजदूरी दर' : 'Daily Wage Rate'}</p>
+              <p className="font-display text-2xl font-extrabold text-kp-text">{formatINR(currentOp?.daily_wage || 0)} / day</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="rounded-xl bg-kp-elevated p-3">
+              <p className="text-kp-muted">{isHi ? 'इस माह घंटे' : 'Hours This Month'}</p>
+              <p className="font-bold text-base text-kp-text mt-0.5">{currentOp?.hours_this_month || 0} hrs</p>
+            </div>
+            <div className="rounded-xl bg-kp-elevated p-3">
+              <p className="text-kp-muted">{isHi ? 'अनुमानित भुगतान' : 'Estimated Earnings'}</p>
+              <p className="font-bold text-base text-kp-brand mt-0.5">
+                {formatINR(Math.round(((currentOp?.hours_this_month || 0) / 8) * (currentOp?.daily_wage || 0)))}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : jobs.length === 0 ? (
         <div className="kp-card p-8 text-center text-sm text-kp-muted">{t('operator.noJobs')}</div>
       ) : (
         <div className="space-y-4">
@@ -380,6 +464,17 @@ export default function OperatorJobs() {
 
                 <div className="flex flex-wrap gap-2 pt-2 border-t border-kp-border">
                   <CallButton phone={farmer?.phone || booking?.farmer_phone} label={t('common.callFarmer')} variant="secondary" size="md" />
+                  {field?.gps_lat && field?.gps_lng && (
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${field.gps_lat},${field.gps_lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="kp-btn-secondary text-xs py-2 px-3 inline-flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>{isHi ? 'रास्ता देखें' : 'Navigate'}</span>
+                    </a>
+                  )}
                   {job.status !== 'completed' && (
                     <button
                       type="button"

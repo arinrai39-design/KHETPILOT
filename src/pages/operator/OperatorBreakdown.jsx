@@ -34,9 +34,18 @@ export default function OperatorBreakdown() {
       showToast(t('errors.requiredField'), 'error');
       return;
     }
+    if (!user?.operator_id && user?.role === 'operator') {
+      showToast(
+        isHi
+          ? 'आपका खाता किसी ऑपरेटर रिकॉर्ड से लिंक नहीं है। कृपया ऑफिस से संपर्क करें।'
+          : 'Your account is not linked to an operator record. Please contact the office.',
+        'error'
+      );
+      return;
+    }
     reportBreakdown({
       ...form,
-      reported_by_operator_id: user?.operator_id || 'op_01'
+      reported_by_operator_id: user?.operator_id || null
     });
     showToast(
       form.report_type === 'delay'

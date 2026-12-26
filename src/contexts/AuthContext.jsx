@@ -61,39 +61,96 @@ export function AuthProvider({ children }) {
         .eq('id', authUser.id)
         .maybeSingle();
 
-      setUser({
+      // Gracefully check operator_applications (fails safely if migration 000008 isn't applied yet)
+      let operatorApplication = null;
+      try {
+        const { data: appRow, error: appErr } = await supabase
+          .from('operator_applications')
+          .select('id, status, rejection_reason, reviewed_at, created_at')
+          .eq('user_id', authUser.id)
+          .maybeSingle();
+        if (!appErr && appRow) {
+          operatorApplication = appRow;
+        }
+      } catch {}
+
+      // Load linked operator record for operator accounts (RLS scopes to own profile_id)
+      let operator_id = null;
+      let operator_code = null;
+      if ((profile?.role || 'farmer') === 'operator') {
+        try {
+          const { data: opRow, error: opErr } = await supabase
+            .from('operators')
+            .select('id, operator_code')
+            .eq('profile_id', authUser.id)
+            .maybeSingle();
+          if (!opErr && opRow) {
+            operator_id = opRow.id;
+            operator_code = opRow.operator_code || null;
+          }
+        } catch {}
+      }
+
+      const resolved = {
         id: authUser.id,
         email: authUser.email,
         role: profile?.role || 'farmer',
         full_name: profile?.full_name || authUser.email?.split('@')[0] || 'User',
         phone: profile?.phone || '',
         preferred_language: profile?.preferred_language || 'hi',
+        operator_id,
+        operator_code,
+        operatorApplication,
         isDemo: false
-      });
+      };
+      setUser(resolved);
+      return resolved;
     } catch {
-      setUser({
+      const fallback = {
         id: authUser.id,
         email: authUser.email,
         role: 'farmer',
         full_name: authUser.email?.split('@')[0] || 'User',
+        operator_id: null,
+        operator_code: null,
+        operatorApplication: null,
         isDemo: false
-      });
+      };
+      setUser(fallback);
+      return fallback;
     }
+  }
+
+  async function refreshProfile() {
+    if (isSupabaseConfigured && supabase) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        return await loadSupabaseProfile(session.user);
+      }
+      setUser(null);
+      return null;
+    }
+    return user;
   }
 
   async function signIn(email, password) {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      if (data.user) await loadSupabaseProfile(data.user);
-      return data.user;
+      if (data.user) {
+        return await loadSupabaseProfile(data.user);
+      }
+      return null;
     }
     throw new Error('SUPABASE_NOT_CONFIGURED');
   }
 
-  async function signUp({ email, password, fullName, phone, language = 'hi' }) {
+  async function signUp({ email, password, fullName, phone, language = 'hi', requestedAccountType = 'farmer' }) {
     if (isSupabaseConfigured && supabase) {
-      // Security: trigger handle_new_user strictly assigns role = 'farmer'
+      // Security: trigger handle_new_user strictly assigns role = 'farmer'.
+      // Never trust frontend-selected role; only record 'farmer' | 'operator' as a
+      // non-authoritative preference for Admin review in /admin/team.
+      const safeRequest = requestedAccountType === 'operator' ? 'operator' : 'farmer';
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -101,7 +158,8 @@ export function AuthProvider({ children }) {
           data: {
             full_name: fullName,
             phone,
-            preferred_language: language
+            preferred_language: language,
+            requested_account_type: safeRequest
           }
         }
       });
@@ -152,6 +210,7 @@ export function AuthProvider({ children }) {
         signUp,
         resetPassword,
         signOut,
+        refreshProfile,
         enterDemoRole
       }}
     >

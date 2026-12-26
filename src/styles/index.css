@@ -3,55 +3,56 @@
 @tailwind utilities;
 
 :root {
-  --kp-bg: #F7F9F5;
+  /* Clean EcoTrack-inspired Agricultural Emerald + Crisp Neutral SaaS Palette */
+  --kp-bg: #F6F8F7;
   --kp-surface: #FFFFFF;
-  --kp-elevated: #F1F5EE;
-  --kp-primary: #173F2A;
-  --kp-brand: #24834A;
-  --kp-brand-hover: #1D6B3C;
-  --kp-accent: #A3D977;
-  --kp-text: #17251C;
-  --kp-muted: #5F6F66;
-  --kp-border: #E0E8E0;
-  --kp-soft: #E9F3EC;
+  --kp-elevated: #F1F5F3;
+  --kp-primary: #0F5132;
+  --kp-brand: #059669;
+  --kp-brand-hover: #047857;
+  --kp-accent: #10B981;
+  --kp-text: #0F172A;
+  --kp-muted: #64748B;
+  --kp-border: #E2E8E5;
+  --kp-soft: #ECFDF5;
 
-  --kp-bg-rgb: 247 249 245;
+  --kp-bg-rgb: 246 248 247;
   --kp-surface-rgb: 255 255 255;
-  --kp-elevated-rgb: 241 245 238;
-  --kp-primary-rgb: 23 63 42;
-  --kp-brand-rgb: 36 131 74;
-  --kp-brand-hover-rgb: 29 107 60;
-  --kp-accent-rgb: 163 217 119;
-  --kp-text-rgb: 23 37 28;
-  --kp-muted-rgb: 95 111 102;
-  --kp-border-rgb: 224 232 224;
-  --kp-soft-rgb: 233 243 236;
+  --kp-elevated-rgb: 241 245 243;
+  --kp-primary-rgb: 15 81 50;
+  --kp-brand-rgb: 5 150 105;
+  --kp-brand-hover-rgb: 4 120 87;
+  --kp-accent-rgb: 16 185 129;
+  --kp-text-rgb: 15 23 42;
+  --kp-muted-rgb: 100 116 139;
+  --kp-border-rgb: 226 232 229;
+  --kp-soft-rgb: 236 253 245;
 }
 
 .dark {
-  --kp-bg: #101A15;
-  --kp-surface: #17231C;
-  --kp-elevated: #203027;
-  --kp-primary: #67C587;
-  --kp-brand: #67C587;
-  --kp-brand-hover: #7ED19A;
-  --kp-accent: #A3D977;
-  --kp-text: #F2F7F1;
-  --kp-muted: #A7B5AA;
-  --kp-border: #2E4034;
-  --kp-soft: #1E3326;
+  --kp-bg: #0B1210;
+  --kp-surface: #121D19;
+  --kp-elevated: #1A2823;
+  --kp-primary: #34D399;
+  --kp-brand: #10B981;
+  --kp-brand-hover: #34D399;
+  --kp-accent: #6EE7B7;
+  --kp-text: #F1F5F3;
+  --kp-muted: #94A39E;
+  --kp-border: #243630;
+  --kp-soft: #102A21;
 
-  --kp-bg-rgb: 16 26 21;
-  --kp-surface-rgb: 23 35 28;
-  --kp-elevated-rgb: 32 48 39;
-  --kp-primary-rgb: 103 197 135;
-  --kp-brand-rgb: 103 197 135;
-  --kp-brand-hover-rgb: 126 209 154;
-  --kp-accent-rgb: 163 217 119;
-  --kp-text-rgb: 242 247 241;
-  --kp-muted-rgb: 167 181 170;
-  --kp-border-rgb: 46 64 52;
-  --kp-soft-rgb: 30 51 38;
+  --kp-bg-rgb: 11 18 16;
+  --kp-surface-rgb: 18 29 25;
+  --kp-elevated-rgb: 26 40 35;
+  --kp-primary-rgb: 52 211 153;
+  --kp-brand-rgb: 16 185 129;
+  --kp-brand-hover-rgb: 52 211 153;
+  --kp-accent-rgb: 110 231 183;
+  --kp-text-rgb: 241 245 243;
+  --kp-muted-rgb: 148 163 158;
+  --kp-border-rgb: 36 54 48;
+  --kp-soft-rgb: 16 42 33;
 }
 
 @layer base {
@@ -63,6 +64,7 @@
   body {
     background-color: var(--kp-bg);
     color: var(--kp-text);
+    -webkit-font-smoothing: antialiased;
   }
 
   :lang(hi) {
@@ -82,19 +84,53 @@
 
 @layer components {
   .kp-card {
-    @apply bg-kp-surface border border-kp-border rounded-2xl shadow-soft transition-colors;
+    @apply bg-kp-surface border border-kp-border rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all duration-150;
+  }
+  .kp-workspace-card {
+    @apply rounded-xl border border-emerald-200/80 dark:border-emerald-800/45 bg-[#ECFDF5] dark:bg-emerald-950/35 p-3.5;
+  }
+  .kp-nav-item {
+    @apply flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150;
+  }
+  .kp-nav-active {
+    @apply bg-[#059669] text-white font-semibold shadow-sm;
+  }
+  .dark .kp-nav-active {
+    @apply bg-[#10B981] text-[#052E1E];
+  }
+  .kp-nav-inactive {
+    @apply text-kp-text/80 hover:bg-kp-elevated hover:text-kp-text;
+  }
+  .kp-pill-tab {
+    @apply px-4 py-2 rounded-xl text-xs font-semibold transition-all duration-150 whitespace-nowrap;
+  }
+  .kp-pill-tab-active {
+    @apply bg-[#059669] text-white shadow-sm;
+  }
+  .dark .kp-pill-tab-active {
+    @apply bg-[#10B981] text-[#052E1E];
+  }
+  .kp-pill-tab-inactive {
+    @apply bg-kp-elevated text-kp-text/80 hover:bg-kp-border/60;
+  }
+  .kp-hero-banner {
+    background: linear-gradient(135deg, #065F46 0%, #059669 100%);
+    @apply text-white rounded-2xl border border-emerald-400/20 shadow-sm;
   }
   .kp-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-kp-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-kp-brandHover active:scale-[0.99] transition focus:outline-none focus:ring-2 focus:ring-kp-accent disabled:opacity-60 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#059669] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#047857] active:scale-[0.99] transition focus:outline-none focus:ring-2 focus:ring-emerald-400 disabled:opacity-60 disabled:cursor-not-allowed;
   }
   .dark .kp-btn-primary {
-    @apply text-[#0E1B13];
+    @apply bg-[#10B981] text-[#052E1E] hover:bg-[#34D399];
+  }
+  .kp-btn-lime {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#065F46] hover:bg-emerald-50 active:scale-[0.99] transition focus:outline-none focus:ring-2 focus:ring-white/70 disabled:opacity-60 disabled:cursor-not-allowed;
   }
   .kp-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-kp-border bg-kp-surface px-4 py-2.5 text-sm font-semibold text-kp-text hover:bg-kp-elevated active:scale-[0.99] transition focus:outline-none focus:ring-2 focus:ring-kp-brand disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-kp-border bg-kp-surface px-4 py-2.5 text-sm font-semibold text-kp-text hover:bg-kp-elevated active:scale-[0.99] transition focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:opacity-60;
   }
   .kp-input {
-    @apply w-full rounded-xl border border-kp-border bg-kp-surface px-3.5 py-2.5 text-sm text-kp-text placeholder:text-kp-muted focus:border-kp-brand focus:outline-none focus:ring-2 focus:ring-kp-brand/25 transition;
+    @apply w-full rounded-xl border border-kp-border bg-kp-surface px-3.5 py-2.5 text-sm text-kp-text placeholder:text-kp-muted focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition;
   }
   .kp-label {
     @apply block text-xs font-semibold text-kp-muted mb-1.5;

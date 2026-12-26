@@ -4,6 +4,7 @@ import ProtectedRoute from './ProtectedRoute';
 
 import PublicLayout from '../components/layout/PublicLayout';
 import DashboardShell from '../components/layout/DashboardShell';
+import StaffShell from '../components/layout/StaffShell';
 import FarmerShell from '../components/layout/FarmerShell';
 import OperatorShell from '../components/layout/OperatorShell';
 
@@ -12,6 +13,7 @@ import LoginPage from '../pages/public/LoginPage';
 import RegisterPage from '../pages/public/RegisterPage';
 import ForgotPasswordPage from '../pages/public/ForgotPasswordPage';
 import ContactPage from '../pages/public/ContactPage';
+import OperatorApprovalPage from '../pages/public/OperatorApprovalPage';
 
 import FarmerHome from '../pages/farmer/FarmerHome';
 import FarmerBook from '../pages/farmer/FarmerBook';
@@ -23,6 +25,8 @@ import FarmerTrackPage from '../pages/farmer/FarmerTrackPage';
 
 import OperatorJobs from '../pages/operator/OperatorJobs';
 import OperatorBreakdown from '../pages/operator/OperatorBreakdown';
+
+import StaffDashboard from '../pages/staff/StaffDashboard';
 
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import LiveOperationsPage from '../pages/admin/LiveOperationsPage';
@@ -37,6 +41,7 @@ import ToolsPage from '../pages/admin/ToolsPage';
 import MaintenancePage from '../pages/admin/MaintenancePage';
 import KhataPage from '../pages/admin/KhataPage';
 import FinancePage from '../pages/admin/FinancePage';
+import TeamManagementPage from '../pages/admin/TeamManagementPage';
 import AnalyticsPage from '../pages/admin/AnalyticsPage';
 import NotificationsPage from '../pages/admin/NotificationsPage';
 import SettingsPage from '../pages/admin/SettingsPage';
@@ -51,6 +56,9 @@ export default function AppRoutes() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/contact" element={<ContactPage />} />
+        <Route element={<ProtectedRoute allowedRoles={['farmer', 'operator', 'staff', 'admin']} />}>
+          <Route path="/operator-status" element={<OperatorApprovalPage />} />
+        </Route>
       </Route>
 
       {/* Farmer Portal (Hindi-first mobile experience) */}
@@ -74,8 +82,24 @@ export default function AppRoutes() {
         </Route>
       </Route>
 
-      {/* Admin & Office Staff Command Center */}
-      <Route element={<ProtectedRoute allowedRoles={['admin', 'staff']} />}>
+      {/* Dedicated Office Staff Portal (no Admin settings, roles, EMI, subsidy or audit logs) */}
+      <Route element={<ProtectedRoute allowedRoles={['staff', 'admin']} />}>
+        <Route path="/staff" element={<StaffShell />}>
+          <Route index element={<StaffDashboard />} />
+          <Route path="live" element={<LiveOperationsPage />} />
+          <Route path="bookings" element={<BookingsPage />} />
+          <Route path="queue" element={<QueuePage />} />
+          <Route path="schedule" element={<SchedulePage />} />
+          <Route path="farmers" element={<FarmersPage />} />
+          <Route path="fleet" element={<FleetPage />} />
+          <Route path="tools" element={<ToolsPage />} />
+          <Route path="khata" element={<KhataPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+        </Route>
+      </Route>
+
+      {/* Admin / Owner Command Center */}
+      <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
         <Route path="/admin" element={<DashboardShell />}>
           <Route index element={<AdminDashboard />} />
           <Route path="live" element={<LiveOperationsPage />} />
@@ -89,12 +113,11 @@ export default function AppRoutes() {
           <Route path="tools" element={<ToolsPage />} />
           <Route path="maintenance" element={<MaintenancePage />} />
           <Route path="khata" element={<KhataPage />} />
+          <Route path="finance" element={<FinancePage />} />
+          <Route path="team" element={<TeamManagementPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
-          <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
-            <Route path="finance" element={<FinancePage />} />
-            <Route path="settings" element={<SettingsPage />} />
-          </Route>
+          <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>
 

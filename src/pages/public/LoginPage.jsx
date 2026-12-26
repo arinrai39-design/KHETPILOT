@@ -18,10 +18,14 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const routeForRole = (role) => {
-    if (role === 'farmer') return '/farmer';
+  const routeForUser = (profile) => {
+    const role = profile?.role || 'farmer';
     if (role === 'operator') return '/operator';
-    return '/admin';
+    if (role === 'staff') return '/staff';
+    if (role === 'admin') return '/admin';
+    const appStatus = profile?.operatorApplication?.status;
+    if (appStatus === 'pending' || appStatus === 'rejected') return '/operator-status';
+    return '/farmer';
   };
 
   const handleSubmit = async (e) => {
@@ -29,9 +33,15 @@ export default function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      await signIn(email, password);
-      showToast(isHi ? 'सफलतापूर्वक लॉग इन हुआ!' : 'Signed in successfully!');
-      navigate('/admin');
+      const profile = await signIn(email, password);
+      const role = profile?.role || 'farmer';
+      const target = routeForUser(profile);
+      showToast(
+        target === '/operator-status'
+          ? t('approval.redirectToast')
+          : (isHi ? `स्वागत है (${t(`roles.${role}`)})!` : `Signed in as ${t(`roles.${role}`)}!`)
+      );
+      navigate(target, { replace: true });
     } catch (err) {
       setError(
         err.message === 'SUPABASE_NOT_CONFIGURED'
@@ -50,7 +60,7 @@ export default function LoginPage() {
         isHi ? `डेमो मोड: ${t(`roles.${role}`)}` : `Demo Sandbox: ${t(`roles.${role}`)}`,
         'info'
       );
-      navigate(routeForRole(role));
+      navigate(routeForUser(persona));
     }
   };
 
