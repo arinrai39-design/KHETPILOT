@@ -19,19 +19,31 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (isSupabaseConfigured && supabase) {
       let active = true;
-      supabase.auth.getSession().then(async ({ data: { session } }) => {
+      supabase.auth
+        .getSession()
+        .then(async ({ data: { session } }) => {
+          if (!active) return;
+          if (session?.user) {
+            await loadSupabaseProfile(session.user);
+          } else {
+            setUser(null);
+          }
+        })
+        .catch(() => {
+          if (active) setUser(null);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+
+      const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
         if (!active) return;
         if (session?.user) {
-          await loadSupabaseProfile(session.user);
-        } else {
-          setUser(null);
-        }
-        setLoading(false);
-      });
-
-      const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
-        if (session?.user) {
-          await loadSupabaseProfile(session.user);
+          // Defer Supabase DB queries out of onAuthStateChange callback to avoid
+          // @supabase/supabase-js v2 auth-lock deadlock during signInWithPassword().
+          setTimeout(() => {
+            if (active) loadSupabaseProfile(session.user);
+          }, 0);
         } else {
           setUser(null);
         }
@@ -54,12 +66,20 @@ export function AuthProvider({ children }) {
   }, []);
 
   async function loadSupabaseProfile(authUser) {
+    const withTimeout = (promise, ms = 8000) =>
+      Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('PROFILE_TIMEOUT')), ms))
+      ]);
+
     try {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id, role, full_name, phone, preferred_language')
-        .eq('id', authUser.id)
-        .maybeSingle();
+      const { data: profile } = await withTimeout(
+        supabase
+          .from('profiles')
+          .select('id, role, full_name, phone, preferred_language')
+          .eq('id', authUser.id)
+          .maybeSingle()
+      );
 
       // Gracefully check operator_applications (fails safely if migration 000008 isn't applied yet)
       let operatorApplication = null;
