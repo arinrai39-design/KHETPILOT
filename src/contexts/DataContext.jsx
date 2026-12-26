@@ -336,8 +336,41 @@ export function DataProvider({ children }) {
     const bookingCode = `BK-${Math.floor(2700 + Math.random() * 7000)}`;
 
     if (isSupabaseConfigured && supabase) {
-      const farmerId = payload.farmer_id || (await ensureLiveFarmerRecord(payload.village_id));
       const villageId = payload.village_id || state.villages[0]?.id;
+      let farmerId = payload.farmer_id || null;
+
+      if (!farmerId && user?.role === 'farmer') {
+        farmerId = await ensureLiveFarmerRecord(villageId);
+      } else if (!farmerId && (user?.role === 'admin' || user?.role === 'staff')) {
+        // Missed-call / walk-in desk booking: match by phone or create unlinked farmer (profile_id = null)
+        const cleanPhone = String(payload.farmer_phone || '').trim();
+        if (cleanPhone) {
+          const { data: existingFarmer } = await supabase
+            .from('farmers')
+            .select('id')
+            .eq('phone', cleanPhone)
+            .maybeSingle();
+          if (existingFarmer?.id) farmerId = existingFarmer.id;
+        }
+        if (!farmerId && villageId) {
+          const { data: createdFarmer, error: fErr } = await supabase
+            .from('farmers')
+            .insert({
+              profile_id: null,
+              farmer_code: `KM-${Math.floor(1100 + Math.random() * 8800)}`,
+              full_name: payload.farmer_name || 'Farmer',
+              phone: cleanPhone || '+910000000000',
+              village_id: villageId,
+              preferred_language: 'hi',
+              status: 'active'
+            })
+            .select('id')
+            .single();
+          if (fErr) throw fErr;
+          farmerId = createdFarmer.id;
+        }
+      }
+
       if (!farmerId || !villageId) {
         throw new Error('Farmer profile or village is missing.');
       }
