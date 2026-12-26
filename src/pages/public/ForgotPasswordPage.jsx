@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
+import { getAuthErrorMessage } from '../../utils/authErrors';
 
 export default function ForgotPasswordPage() {
   const { t, i18n } = useTranslation();
@@ -10,16 +11,33 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const id = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(id);
+  }, [cooldown]);
 
   const submit = async (e) => {
     e.preventDefault();
+    if (submitting || cooldown > 0) return;
     setErr('');
     setMsg('');
+    setSubmitting(true);
     try {
       await resetPassword(email);
       setMsg(isHi ? 'रीसेट लिंक आपके ईमेल पर भेज दिया गया है।' : 'Password reset link sent to your email.');
+      setCooldown(60);
     } catch (error) {
-      setErr(error.message === 'SUPABASE_NOT_CONFIGURED' ? t('errors.supabaseMissing') : error.message);
+      setErr(getAuthErrorMessage(error, t));
+      const lower = String(error?.message || '').toLowerCase();
+      if (lower.includes('rate limit') || lower.includes('too many')) {
+        setCooldown(60);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -36,8 +54,12 @@ export default function ForgotPasswordPage() {
             <label className="kp-label">{isHi ? 'पंजीकृत ईमेल' : 'Registered Email'}</label>
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="kp-input" />
           </div>
-          <button type="submit" className="kp-btn-primary w-full py-3">
-            {isHi ? 'रीसेट लिंक भेजें' : 'Send Reset Link'}
+          <button type="submit" disabled={submitting || cooldown > 0} className="kp-btn-primary w-full py-3">
+            {cooldown > 0
+              ? (isHi ? `पुनः प्रयास (${cooldown}s)` : `Wait ${cooldown}s to resend`)
+              : submitting
+                ? t('common.loading')
+                : (isHi ? 'रीसेट लिंक भेजें' : 'Send Reset Link')}
           </button>
         </form>
         <Link to="/login" className="block text-center mt-5 text-xs font-semibold text-kp-brand hover:underline">

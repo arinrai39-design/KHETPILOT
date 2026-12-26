@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import BrandLogo from '../../components/common/BrandLogo';
 import { isValidIndianPhone, normalizeIndianPhone } from '../../utils/phone';
+import { getAuthErrorMessage } from '../../utils/authErrors';
 
 export default function RegisterPage() {
   const { t, i18n } = useTranslation();
@@ -81,11 +82,7 @@ export default function RegisterPage() {
       }
       navigate('/login');
     } catch (err) {
-      setError(
-        err.message === 'SUPABASE_NOT_CONFIGURED'
-          ? t('errors.supabaseMissing')
-          : err.message
-      );
+      setError(getAuthErrorMessage(err, t));
     } finally {
       setSubmitting(false);
     }

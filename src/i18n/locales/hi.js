@@ -216,7 +216,10 @@ export default {
     machineUnavailable: 'यह मशीन अभी रखरखाव या ब्रेकडाउन में है।',
     overrideReasonRequired: 'कतार बदलने के लिए कारण लिखना अनिवार्य है।',
     loginFailed: 'ईमेल या पासवर्ड गलत है। कृपया दोबारा जाँचें।',
-    supabaseMissing: 'लाइव Supabase कनेक्शन सेट नहीं है। अभी डेमो मोड का उपयोग करें।'
+    supabaseMissing: 'लाइव Supabase कनेक्शन सेट नहीं है। अभी डेमो मोड का उपयोग करें।',
+    emailRateLimit: 'बहुत कम समय में ज़्यादा ईमेल भेजे जा चुके हैं (Supabase ईमेल सीमा समाप्त)। लगभग 1 घंटे बाद प्रयास करें, या टेस्टिंग के लिए Supabase Auth में "Confirm email" बंद करें / Custom SMTP जोड़ें।',
+    emailNotConfirmed: 'कृपया पहले अपने ईमेल पर आया पुष्टि लिंक खोलें, या लॉग इन करने से पहले ऑफिस से संपर्क करें।',
+    emailAlreadyExists: 'इस ईमेल से खाता पहले से बना हुआ है। कृपया लॉग इन करें।'
   },
   admin: {
     commandCenter: 'धरती कमांड सेंटर',

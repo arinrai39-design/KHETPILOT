@@ -5,6 +5,7 @@ import { Lock, Mail, Sprout, Wrench, ClipboardList, LayoutDashboard, FlaskConica
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import BrandLogo from '../../components/common/BrandLogo';
+import { getAuthErrorMessage } from '../../utils/authErrors';
 
 export default function LoginPage() {
   const { t, i18n } = useTranslation();
@@ -43,11 +44,7 @@ export default function LoginPage() {
       );
       navigate(target, { replace: true });
     } catch (err) {
-      setError(
-        err.message === 'SUPABASE_NOT_CONFIGURED'
-          ? t('errors.supabaseMissing')
-          : err.message || t('errors.loginFailed')
-      );
+      setError(getAuthErrorMessage(err, t));
     } finally {
       setSubmitting(false);
     }

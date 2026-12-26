@@ -216,7 +216,10 @@ export default {
     machineUnavailable: 'This machine is currently under maintenance or breakdown.',
     overrideReasonRequired: 'A reason is mandatory to override queue order.',
     loginFailed: 'Invalid email or password. Please verify and try again.',
-    supabaseMissing: 'Live Supabase credentials are not configured. Using Demo Mode.'
+    supabaseMissing: 'Live Supabase credentials are not configured. Using Demo Mode.',
+    emailRateLimit: 'Too many auth emails were sent recently (Supabase built-in limit). Wait ~1 hour, disable "Confirm email" in Supabase Auth settings for testing, or configure Custom SMTP.',
+    emailNotConfirmed: 'Please confirm your email link first, or sign in after the admin disables email confirmation for testing.',
+    emailAlreadyExists: 'An account with this email already exists. Please log in instead.'
   },
   admin: {
     commandCenter: 'Dharti Command Center',
