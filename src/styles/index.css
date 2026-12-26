@@ -1,0 +1,144 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --kp-bg: #F7F9F5;
+  --kp-surface: #FFFFFF;
+  --kp-elevated: #F1F5EE;
+  --kp-primary: #173F2A;
+  --kp-brand: #24834A;
+  --kp-brand-hover: #1D6B3C;
+  --kp-accent: #A3D977;
+  --kp-text: #17251C;
+  --kp-muted: #5F6F66;
+  --kp-border: #E0E8E0;
+  --kp-soft: #E9F3EC;
+
+  --kp-bg-rgb: 247 249 245;
+  --kp-surface-rgb: 255 255 255;
+  --kp-elevated-rgb: 241 245 238;
+  --kp-primary-rgb: 23 63 42;
+  --kp-brand-rgb: 36 131 74;
+  --kp-brand-hover-rgb: 29 107 60;
+  --kp-accent-rgb: 163 217 119;
+  --kp-text-rgb: 23 37 28;
+  --kp-muted-rgb: 95 111 102;
+  --kp-border-rgb: 224 232 224;
+  --kp-soft-rgb: 233 243 236;
+}
+
+.dark {
+  --kp-bg: #101A15;
+  --kp-surface: #17231C;
+  --kp-elevated: #203027;
+  --kp-primary: #67C587;
+  --kp-brand: #67C587;
+  --kp-brand-hover: #7ED19A;
+  --kp-accent: #A3D977;
+  --kp-text: #F2F7F1;
+  --kp-muted: #A7B5AA;
+  --kp-border: #2E4034;
+  --kp-soft: #1E3326;
+
+  --kp-bg-rgb: 16 26 21;
+  --kp-surface-rgb: 23 35 28;
+  --kp-elevated-rgb: 32 48 39;
+  --kp-primary-rgb: 103 197 135;
+  --kp-brand-rgb: 103 197 135;
+  --kp-brand-hover-rgb: 126 209 154;
+  --kp-accent-rgb: 163 217 119;
+  --kp-text-rgb: 242 247 241;
+  --kp-muted-rgb: 167 181 170;
+  --kp-border-rgb: 46 64 52;
+  --kp-soft-rgb: 30 51 38;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: Inter, 'Noto Sans Devanagari', system-ui, sans-serif;
+  }
+
+  body {
+    background-color: var(--kp-bg);
+    color: var(--kp-text);
+  }
+
+  :lang(hi) {
+    font-family: 'Noto Sans Devanagari', Inter, system-ui, sans-serif;
+    line-height: 1.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer components {
+  .kp-card {
+    @apply bg-kp-surface border border-kp-border rounded-2xl shadow-soft transition-colors;
+  }
+  .kp-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-kp-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-kp-brandHover active:scale-[0.99] transition focus:outline-none focus:ring-2 focus:ring-kp-accent disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+  .dark .kp-btn-primary {
+    @apply text-[#0E1B13];
+  }
+  .kp-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-kp-border bg-kp-surface px-4 py-2.5 text-sm font-semibold text-kp-text hover:bg-kp-elevated active:scale-[0.99] transition focus:outline-none focus:ring-2 focus:ring-kp-brand disabled:opacity-60;
+  }
+  .kp-input {
+    @apply w-full rounded-xl border border-kp-border bg-kp-surface px-3.5 py-2.5 text-sm text-kp-text placeholder:text-kp-muted focus:border-kp-brand focus:outline-none focus:ring-2 focus:ring-kp-brand/25 transition;
+  }
+  .kp-label {
+    @apply block text-xs font-semibold text-kp-muted mb-1.5;
+  }
+}
+
+/* Clean custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--kp-border);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* KhetTrack Leaflet pulse marker animation */
+@keyframes kpPulseRing {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.45;
+  }
+  70% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.kp-marker-pulse {
+  animation: kpPulseRing 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+.kp-leaflet-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+.dark .leaflet-tile-pane {
+  filter: brightness(0.84) contrast(1.06) saturate(0.88);
+}

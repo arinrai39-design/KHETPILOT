@@ -1,0 +1,167 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+
+const AuthContext = createContext(null);
+
+const DEMO_SESSION_KEY = 'khetpilot_demo_user_v1';
+
+const DEMO_PERSONAS = {
+  admin: { id: 'demo_admin', role: 'admin', full_name: 'Arvind Patidar (Owner)', email: 'owner@dhartiagri.demo', phone: '+919826012345', isDemo: true },
+  staff: { id: 'demo_staff', role: 'staff', full_name: 'Priya Sharma (Office Desk)', email: 'staff@dhartiagri.demo', phone: '+919826012346', isDemo: true },
+  operator: { id: 'op_01', operator_id: 'op_01', role: 'operator', full_name: 'Ramesh Patidar', email: 'operator@dhartiagri.demo', phone: '+919826100101', isDemo: true },
+  farmer: { id: 'f_01', farmer_id: 'f_01', role: 'farmer', full_name: 'Govind Patidar', email: 'farmer@dhartiagri.demo', phone: '+919826200101', isDemo: true }
+};
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (isSupabaseConfigured && supabase) {
+      let active = true;
+      supabase.auth.getSession().then(async ({ data: { session } }) => {
+        if (!active) return;
+        if (session?.user) {
+          await loadSupabaseProfile(session.user);
+        } else {
+          setUser(null);
+        }
+        setLoading(false);
+      });
+
+      const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+        if (session?.user) {
+          await loadSupabaseProfile(session.user);
+        } else {
+          setUser(null);
+        }
+      });
+
+      return () => {
+        active = false;
+        listener.subscription.unsubscribe();
+      };
+    }
+
+    // Demo session restore (ONLY when live Supabase is not configured)
+    try {
+      const savedRole = localStorage.getItem(DEMO_SESSION_KEY);
+      if (savedRole && DEMO_PERSONAS[savedRole]) {
+        setUser(DEMO_PERSONAS[savedRole]);
+      }
+    } catch {}
+    setLoading(false);
+  }, []);
+
+  async function loadSupabaseProfile(authUser) {
+    try {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('id, role, full_name, phone, preferred_language')
+        .eq('id', authUser.id)
+        .maybeSingle();
+
+      setUser({
+        id: authUser.id,
+        email: authUser.email,
+        role: profile?.role || 'farmer',
+        full_name: profile?.full_name || authUser.email?.split('@')[0] || 'User',
+        phone: profile?.phone || '',
+        preferred_language: profile?.preferred_language || 'hi',
+        isDemo: false
+      });
+    } catch {
+      setUser({
+        id: authUser.id,
+        email: authUser.email,
+        role: 'farmer',
+        full_name: authUser.email?.split('@')[0] || 'User',
+        isDemo: false
+      });
+    }
+  }
+
+  async function signIn(email, password) {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      if (data.user) await loadSupabaseProfile(data.user);
+      return data.user;
+    }
+    throw new Error('SUPABASE_NOT_CONFIGURED');
+  }
+
+  async function signUp({ email, password, fullName, phone, language = 'hi' }) {
+    if (isSupabaseConfigured && supabase) {
+      // Security: trigger handle_new_user strictly assigns role = 'farmer'
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+            phone,
+            preferred_language: language
+          }
+        }
+      });
+      if (error) throw error;
+      return data;
+    }
+    throw new Error('SUPABASE_NOT_CONFIGURED');
+  }
+
+  async function resetPassword(email) {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/login`
+      });
+      if (error) throw error;
+      return true;
+    }
+    throw new Error('SUPABASE_NOT_CONFIGURED');
+  }
+
+  function enterDemoRole(role) {
+    if (isSupabaseConfigured) return null; // Never allow demo bypass when live Supabase is connected
+    const persona = DEMO_PERSONAS[role] || DEMO_PERSONAS.farmer;
+    setUser(persona);
+    try {
+      localStorage.setItem(DEMO_SESSION_KEY, persona.role);
+    } catch {}
+    return persona;
+  }
+
+  async function signOut() {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
+    try {
+      localStorage.removeItem(DEMO_SESSION_KEY);
+    } catch {}
+    setUser(null);
+  }
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        isSupabaseConfigured,
+        signIn,
+        signUp,
+        resetPassword,
+        signOut,
+        enterDemoRole
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}
